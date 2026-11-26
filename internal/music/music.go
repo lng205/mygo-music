@@ -42,6 +42,10 @@ type Track struct {
 	URL string `json:"url,omitempty"`
 	// Unavailable says the listener can't play it, for a source that knows.
 	Unavailable bool `json:"unavailable,omitempty"`
+	// AddedAt is when the track was added to a playlist or liked list, in Unix milliseconds.
+	AddedAt int64 `json:"addedAt,omitempty"`
+	// PlayCount is a source-reported play count for the track.
+	PlayCount int `json:"playCount,omitempty"`
 
 	// An episode of a podcast is a track like any other, that says which show
 	// it's of, what it's about and when it came out, as the source has it.

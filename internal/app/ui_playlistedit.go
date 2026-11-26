@@ -296,6 +296,7 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 		// A new list: the player may be playing the old one.
 		before = pl.Tracks
 		pl.Tracks = slices.DeleteFunc(slices.Clone(before), func(t music.Track) bool { return t.ID == id })
+		a.sortGen++
 	}
 	go func() {
 		err := lib.src.RemoveFromPlaylist(pid, []string{id})
@@ -303,6 +304,7 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 			if err != nil {
 				if pl != nil && lib.playlists[pid] == pl {
 					pl.Tracks = before
+					a.sortGen++
 				}
 				a.actionFailed(lib, err, T("Couldn't remove it from the playlist. Try again later."))
 				return
@@ -330,12 +332,14 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 	moved := slices.Clone(before)
 	moved[from], moved[to] = moved[to], moved[from]
 	pl.Tracks = moved
+	a.sortGen++
 	go func() {
 		err := lib.src.MovePlaylistTrack(pid, from, to)
 		a.post(func() {
 			if err != nil {
 				if lib.playlists[pid] == pl {
 					pl.Tracks = before
+					a.sortGen++
 				}
 				a.actionFailed(lib, err, T("Couldn't move the song. Try again later."))
 			}
@@ -381,7 +385,7 @@ func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
 	if lib.can("removeFromPlaylist") && m.Item(T("Remove from Playlist")).Chosen() {
 		a.removeFrom(lib, pid, tr)
 	}
-	if lib.can("movePlaylistTrack") && mine != nil {
+	if lib.can("movePlaylistTrack") && mine != nil && a.sortOf(playlistSortKey(lib.id, pid)) == (trackSort{}) {
 		at := slices.IndexFunc(mine.Tracks, func(t music.Track) bool { return t.ID == tr.ID })
 		if at > 0 && m.Item(T("Move Up")).Chosen() {
 			a.moveTrack(lib, pid, tr, -1)

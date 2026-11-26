@@ -135,6 +135,7 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	a.route = r
+	a.sortGen++
 	if r.page == pageSearch {
 		a.query, a.searched = r.query, r
 	}
@@ -169,6 +170,7 @@ func (a *app) load(r route) {
 			a.loadLikedPage(lib)
 		} else {
 			a.freshenLiked(lib)
+			a.loadLikedForSort(lib)
 		}
 	case pageSavedAlbums:
 		if !lib.savedAlbumsPaged.loaded {
@@ -509,7 +511,8 @@ const listsFresh = 30 * time.Second
 func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 	if pl := lib.playlists[id]; pl != nil {
 		if thenPlay {
-			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			tracks := a.sortedTracks(playlistSortKey(lib.id, id), pl.Tracks)
+			a.pl.PlayQueue(tracks, firstPlayable(tracks))
 		}
 		if !lib.freshPl[id] && time.Since(lib.plAt[id]) > listsFresh {
 			a.freshenPlaylist(lib, id)
@@ -531,8 +534,10 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 				return
 			}
 			lib.playlists[id], lib.plAt[id] = pl, at
+			a.sortGen++
 			if thenPlay {
-				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+				tracks := a.sortedTracks(playlistSortKey(lib.id, id), pl.Tracks)
+				a.pl.PlayQueue(tracks, firstPlayable(tracks))
 			}
 		})
 	}()
@@ -556,6 +561,7 @@ func (a *app) freshenPlaylist(lib *library, id string) {
 				return
 			}
 			lib.playlists[id], lib.plAt[id] = pl, at
+			a.sortGen++
 		})
 	}()
 }

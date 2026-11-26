@@ -166,6 +166,10 @@ type app struct {
 	cacheUsed   int64 // the bytes the song cache takes, -1 until measured
 	updates     bool  // the update plugin is used (useUpdater)
 
+	playCounts map[string]map[string]int
+	sortGen    int
+	sortCache  sortCache
+
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept
 	sessionDue   bool   // a save of the session is due
@@ -339,6 +343,7 @@ func Run() error {
 	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		a.loadPlayCounts()
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
 		a.npPane = a.lyricsPaneChosen()
@@ -360,6 +365,7 @@ func Run() error {
 			a.keepSession()
 			a.syncCaptions()
 		}
+		a.pl.OnPlayed = a.recordPlay
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{

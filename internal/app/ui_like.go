@@ -149,6 +149,7 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 		}
 	}
 	lib.likedList = list
+	a.sortGen++
 }
 
 // likeCurrent likes the song playing, or unlikes it, from the keyboard (⌘D),

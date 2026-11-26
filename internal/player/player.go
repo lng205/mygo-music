@@ -45,6 +45,8 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// OnPlayed, if set, hears once per track load that a track started playing.
+	OnPlayed func(music.Track)
 
 	queue   []music.Track
 	order   []int // the queue's indices in play order: shuffled or not
@@ -642,20 +644,24 @@ func (p *Player) sourceOf(t *music.Track) music.Source {
 	return p.Source(t.Source)
 }
 
-// record tells the source of the current track, if it wants to know, that it
+// record tells the app and the track's source, if it wants to know, that it
 // plays, once for each time it's played.
 func (p *Player) record() {
 	if p.track == nil || !p.playing {
 		return
 	}
-	src, ok := p.sourceOf(p.track).(music.Recorder)
 	key := p.track.Source + "\x00" + p.track.ID
-	if !ok || key == p.recorded {
+	if key == p.recorded {
 		return
 	}
 	p.recorded = key
 	t := *p.track
-	go src.Played(t)
+	if p.OnPlayed != nil {
+		p.OnPlayed(t)
+	}
+	if src, ok := p.sourceOf(p.track).(music.Recorder); ok {
+		go src.Played(t)
+	}
 }
 
 // loadSkipping loads the track at order[at], to play or not, from from,

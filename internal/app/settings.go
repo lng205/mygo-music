@@ -86,6 +86,8 @@ type settings struct {
 	CacheMB int `json:"cacheMB"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// PlaylistSorts stores per-playlist and per-liked-list track sort preferences.
+	PlaylistSorts map[string]trackSort `json:"playlistSorts,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
