@@ -431,6 +431,7 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 			})
 			if info.Clicked() {
+				a.queueOpen = false
 				a.nowPlaying = true
 			}
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
@@ -457,10 +458,16 @@ func (a *app) playerBar(c *ui.Context) {
 				label = T("About This Episode")
 			}
 			if iconButton(c.Key("lyrics"), iconLyrics, 16, lyr, label).Clicked() && tr != nil {
+				a.queueOpen = false
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
-			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, T("Queue")).Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneQueue
+			qColor := p.muted
+			if a.queueOpen && !a.nowPlaying {
+				qColor = p.accent
+			}
+			if iconButton(c.Key("queue"), iconQueue, 16, qColor, T("Queue")).Clicked() && (tr != nil || len(pl.Queue()) > 0) {
+				a.nowPlaying = false
+				a.queueOpen = !a.queueOpen
 			}
 			a.volumeButton(c, p.text.Alpha(0.75))
 		})

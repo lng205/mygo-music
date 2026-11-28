@@ -98,6 +98,9 @@ type Player struct {
 
 	recorded string // the track last told its source it played
 
+	nextBurst   int       // tracks queued in the active PlayNext burst immediately after at
+	nextBurstAt time.Time // time of the last PlayNext call
+
 	ahead *ahead // the next track's audio, asked for before its turn
 }
 
@@ -206,6 +209,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 		return
 	}
 	p.endRadio()
+	p.nextBurst, p.nextBurstAt = 0, time.Time{}
 	start = min(start, len(tracks)-1)
 	p.queue = append([]music.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
@@ -249,6 +253,7 @@ func (p *Player) EndRadio() {
 	}
 	awaiting := p.awaiting
 	p.endRadio()
+	p.nextBurst, p.nextBurstAt = 0, time.Time{}
 	if p.at >= 0 && p.at+1 < len(p.order) {
 		kept := make([]music.Track, p.at+1)
 		for i, k := range p.order[:p.at+1] {
@@ -336,6 +341,7 @@ func (p *Player) shuffleOrder(first int) {
 
 func (p *Player) ToggleShuffle() {
 	p.shuffle = !p.shuffle
+	p.nextBurst, p.nextBurstAt = 0, time.Time{}
 	if len(p.order) == 0 {
 		return
 	}
@@ -349,6 +355,7 @@ func (p *Player) ToggleShuffle() {
 		}
 		p.at = cur
 	}
+	p.refreshAhead()
 }
 
 func (p *Player) CycleRepeat() { p.repeat = (p.repeat + 1) % 3 }
@@ -670,7 +677,16 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	p.stop()
 	p.gen++
 	gen := p.gen
+	prevAt := p.at
 	p.at = at
+	if p.nextBurst > 0 {
+		if prevAt >= 0 && at == prevAt+1 {
+			p.nextBurst--
+		} else if at != prevAt {
+			p.nextBurst = 0
+			p.nextBurstAt = time.Time{}
+		}
+	}
 	p.track = &t
 	p.loading, p.playing, p.err = true, play, ""
 	p.awaiting = false
@@ -931,6 +947,7 @@ func (p *Player) Restore(s Session) {
 	}
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
+	p.nextBurst, p.nextBurstAt = 0, time.Time{}
 	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
 }
 

@@ -67,6 +67,7 @@ func (a *app) view(c *ui.Context) {
 				// The bars float over the page, which scrolls under them:
 				// positioned, they paint over it.
 				a.pageTop(c)
+				a.queueDrawer(c)
 				a.playerBar(c)
 			})
 		})
@@ -95,6 +96,9 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.nowPlaying = false
 		a.searchBox.Focus(c)
 	})
+	if !a.nowPlaying && a.queueOpen {
+		c.OnShortcut(0, ui.KeyEscape, func() { a.queueOpen = false })
+	}
 	if a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() { a.nowPlaying = false })
 		// ⌘ and a number choose Now Playing's tab of that place.

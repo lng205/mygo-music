@@ -135,10 +135,13 @@ type app struct {
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  string
-	queueList   ui.ListState
-	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
-	comments    commentState
-	tabCount    rollState // the count on the comments' tab, as it rolls
+	queueList       ui.ListState
+	queueAt         int          // the row of the queue pane last scrolled to, -1 while it is hidden
+	queueOpen       bool         // right-side queue drawer shows on the main window
+	drawerQueueList ui.ListState
+	drawerQueueAt   int // last scrolled-to play position in the drawer, -1 while hidden
+	comments        commentState
+	tabCount        rollState // the count on the comments' tab, as it rolls
 
 	radioStarting string // the radio asked for its first songs, or ""
 	stationAt     int    // which of a few stations their switch has chosen
@@ -332,9 +335,10 @@ func Run() error {
 	a := &app{
 		signInOver:  new(atomic.Pointer[mygo.Window]),
 		settingText: map[string]*string{},
-		lyricAt:     -1,
-		queueAt:     -1,
-		cacheUsed:   -1,
+		lyricAt:       -1,
+		queueAt:       -1,
+		drawerQueueAt: -1,
+		cacheUsed:     -1,
 	}
 	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
 	mygo.App.WhenReady(func() {
