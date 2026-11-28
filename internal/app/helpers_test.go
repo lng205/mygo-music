@@ -100,10 +100,13 @@ type fakeSource struct {
 	subscribe   func(id string, on bool) error
 	stations    func() ([]music.Station, error)
 	stationNext func(id string) ([]music.Track, error)
-	comments    func(track string, offset int) (*music.CommentPage, error)
-	likeComment func(track, comment string, on bool) error
-	postComment func(track, text string) (*music.Comment, error)
-	lyrics      func(id string) (*music.Lyrics, error)
+	comments            func(track string, offset int) (*music.CommentPage, error)
+	likeComment         func(track, comment string, on bool) error
+	postComment         func(track, text string) (*music.Comment, error)
+	playlistComments    func(id string, offset int) (*music.CommentPage, error)
+	likePlaylistComment func(id, comment string, on bool) error
+	postPlaylistComment func(id, text string) (*music.Comment, error)
+	lyrics              func(id string) (*music.Lyrics, error)
 	stream      func(id, quality string) (*music.Stream, error)
 	setSetting  func(key, value string) error
 }
@@ -332,6 +335,24 @@ func (s *fakeSource) PostComment(track, text string) (*music.Comment, error) {
 		return nil, music.ErrUnsupported
 	}
 	return s.postComment(track, text)
+}
+func (s *fakeSource) PlaylistComments(id string, offset int) (*music.CommentPage, error) {
+	if s.playlistComments == nil {
+		return &music.CommentPage{}, nil
+	}
+	return s.playlistComments(id, offset)
+}
+func (s *fakeSource) LikePlaylistComment(id, comment string, on bool) error {
+	if s.likePlaylistComment == nil {
+		return nil
+	}
+	return s.likePlaylistComment(id, comment, on)
+}
+func (s *fakeSource) PostPlaylistComment(id, text string) (*music.Comment, error) {
+	if s.postPlaylistComment == nil {
+		return nil, music.ErrUnsupported
+	}
+	return s.postPlaylistComment(id, text)
 }
 func (s *fakeSource) Lyrics(id string) (*music.Lyrics, error) {
 	if s.lyrics == nil {

@@ -229,3 +229,121 @@ func TestCommentPagesOverlap(t *testing.T) {
 		t.Errorf("listed %v, %d more asked", ids, len(asked))
 	}
 }
+
+// The Comments tab on a playlist stays hidden when the source cannot list playlist comments.
+func TestPlaylistCommentsTabHiddenWithoutCapability(t *testing.T) {
+	a := newTestApp()
+	without(a, "playlistComments", "likePlaylistComment", "postPlaylistComment", "like", "isLiked")
+	pl := &music.Playlist{ID: "p1", Name: "Mix", Tracks: []music.Track{song("1", "One", "A")}}
+	a.playlists = map[string]*music.Playlist{"p1": pl}
+	a.route = route{page: pagePlaylist, src: a.library.id, id: "p1"}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if _, ok := tt.Find("Comments"); ok {
+		t.Fatal("playlist showed Comments tab without playlistComments capability")
+	}
+}
+
+// Opening a playlist's Comments tab loads comments, supports liking and posting, and navigating away resets the tab back to Songs.
+func TestPlaylistCommentsLoadLikePostAndReset(t *testing.T) {
+	type likeCall struct {
+		pl, cid string
+		like    bool
+	}
+	type postCall struct{ pl, text string }
+	likeCalls := make(chan likeCall, 4)
+	postCalls := make(chan postCall, 4)
+	var likeErr, postErr error
+
+	a := newTestApp()
+	ch := posts(a)
+	without(a, "like", "isLiked")
+	a.account = &music.Account{ID: "1", Name: "Listener"}
+	pl1 := &music.Playlist{ID: "p1", Name: "Mix 1", CommentCount: 1, Tracks: []music.Track{song("1", "One", "A")}}
+	pl2 := &music.Playlist{ID: "p2", Name: "Mix 2", CommentCount: 0, Tracks: []music.Track{song("2", "Two", "B")}}
+	a.playlists = map[string]*music.Playlist{"p1": pl1, "p2": pl2}
+	fake(a).playlistComments = func(id string, offset int) (*music.CommentPage, error) {
+		return &music.CommentPage{
+			Comments: []music.Comment{{ID: "c1", Author: "Alice", Text: "好歌单", Likes: 7}},
+			Total:    1,
+		}, nil
+	}
+	fake(a).likePlaylistComment = func(id, cid string, on bool) error {
+		likeCalls <- likeCall{id, cid, on}
+		return likeErr
+	}
+	fake(a).postPlaylistComment = func(id, text string) (*music.Comment, error) {
+		postCalls <- postCall{id, text}
+		if postErr != nil {
+			return nil, postErr
+		}
+		return &music.Comment{ID: "c2", Author: "Listener", Text: text}, nil
+	}
+	a.route = route{page: pagePlaylist, src: a.library.id, id: "p1"}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Comments"); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, ch)
+	settled(tt)
+	if len(a.plComments.list) != 1 || a.plComments.total != 1 {
+		t.Fatalf("comments = %+v, total = %d", a.plComments.list, a.plComments.total)
+	}
+
+	if err := tt.Click("Like"); err != nil {
+		t.Fatal(err)
+	}
+	if c := wait(t, likeCalls, "playlist comment like"); c != (likeCall{"p1", "c1", true}) {
+		t.Fatalf("like call = %+v", c)
+	}
+	runPost(t, ch)
+	settled(tt)
+	if !a.plComments.list[0].Liked || a.plComments.list[0].Likes != 8 {
+		t.Fatalf("after like: %+v", a.plComments.list[0])
+	}
+
+	likeErr = errors.New("offline")
+	if err := tt.Click("Unlike"); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, likeCalls, "playlist comment unlike rollback")
+	runPost(t, ch)
+	if !a.plComments.list[0].Liked || a.plComments.list[0].Likes != 8 || a.toast == "" {
+		t.Fatalf("after failed unlike: cm=%+v toast=%q", a.plComments.list[0], a.toast)
+	}
+	settled(tt)
+	likeErr = nil
+	a.toast = ""
+
+	if err := tt.Click("Write a comment…"); err != nil {
+		t.Fatal(err)
+	}
+	postErr = errors.New("offline")
+	tt.Type("  太好听了  ")
+	tt.Key(0, ui.KeyEnter)
+	if c := wait(t, postCalls, "playlist comment post error"); c != (postCall{"p1", "太好听了"}) {
+		t.Fatalf("post call = %+v", c)
+	}
+	runPost(t, ch)
+	if len(a.plComments.list) != 1 || a.plComments.draft == "" || a.toast == "" {
+		t.Fatalf("after failed post: len=%d draft=%q toast=%q", len(a.plComments.list), a.plComments.draft, a.toast)
+	}
+	settled(tt)
+
+	postErr = nil
+	tt.Key(0, ui.KeyEnter)
+	wait(t, postCalls, "playlist comment post retry")
+	runPost(t, ch)
+	settled(tt)
+	if len(a.plComments.list) != 2 || a.plComments.list[0].ID != "c2" || a.plComments.total != 2 || pl1.CommentCount != 2 || a.plComments.draft != "" {
+		t.Fatalf("after post: list=%+v total=%d count=%d draft=%q", a.plComments.list, a.plComments.total, pl1.CommentCount, a.plComments.draft)
+	}
+
+	a.open(route{page: pagePlaylist, src: a.library.id, id: "p2"})
+	if a.plTab != 0 {
+		t.Fatalf("plTab = %d after navigating to another playlist, want 0", a.plTab)
+	}
+}

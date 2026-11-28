@@ -135,10 +135,13 @@ type app struct {
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  string
-	queueList   ui.ListState
-	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
-	comments    commentState
-	tabCount    rollState // the count on the comments' tab, as it rolls
+	queueList    ui.ListState
+	queueAt      int // the row of the queue pane last scrolled to, -1 while it is hidden
+	comments     commentState
+	plComments   commentState
+	plTab        int
+	plCommentBox ui.Handle
+	tabCount     rollState // the count on the comments' tab, as it rolls
 
 	radioStarting string // the radio asked for its first songs, or ""
 	stationAt     int    // which of a few stations their switch has chosen

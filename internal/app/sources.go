@@ -36,6 +36,7 @@ var capabilities = []string{
 	"shows", "show", "subscribeShow",
 	"stations", "stationNext",
 	"comments", "likeComment", "postComment",
+	"playlistComments", "likePlaylistComment", "postPlaylistComment",
 	"lyrics", "stream",
 }
 

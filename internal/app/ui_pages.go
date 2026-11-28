@@ -272,17 +272,58 @@ func (a *app) playlistPage(c *ui.Context) {
 	}
 	sortKey := playlistSortKey(a.library.id, id)
 	tracks := a.sortedTracks(sortKey, pl.Tracks)
+	canComments := a.can("playlistComments")
+	if !canComments && a.plTab != 0 {
+		a.plTab = 0
+	}
+	if canComments && a.plTab == 1 {
+		a.playlistCommentsView(c, pl, tracks)
+		return
+	}
 	a.trackRows(c, tracks, true, func(c *ui.Context) {
-		a.playlistHeader(c, pl, sortKey, tracks)
-		if len(tracks) > 0 {
-			a.trackTableHeader(c, sortKey, nil)
+		a.playlistHeader(c, pl, tracks, canComments)
+		if canComments {
+			a.playlistSectionBar(c, pl, true)
+		}
+		if len(tracks) > 0 || a.sortOf(sortKey) != (trackSort{}) {
+			a.trackTableHeader(c, sortKey, tracks, nil)
 		}
 	})
 }
 
-func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, sortKey string, tracks []music.Track) {
+func (a *app) playlistSectionBar(c *ui.Context, pl *music.Playlist, canComments bool) {
+	if !canComments {
+		return
+	}
 	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+	title := T("Songs")
+	commentN := 0
+	if a.plTab == 1 {
+		title = T("Comments")
+		commentN = pl.CommentCount
+		if a.plComments.track == a.library.id+"\x00"+pl.ID && a.plComments.loaded {
+			commentN = a.plComments.total
+		}
+	}
+	ui.Row(c).AlignItems(ui.Center).Margin(26, 0, 12, 0).Gap(10).Children(func() {
+		ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
+			ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
+			if commentN > 0 {
+				ui.Text(c, count(commentN)).FontSize(14).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).Margin(0, 0, 1, 0)
+			}
+		})
+		ui.Spacer(c)
+		segmented(c.Key("tab"), &a.plTab, T("Songs"), T("Comments"))
+	})
+}
+
+func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, tracks []music.Track, hasTabs bool) {
+	p := a.pal
+	bottomPad := float32(22)
+	if hasTabs {
+		bottomPad = 8
+	}
+	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, bottomPad, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
 			a.coverFill(c, pl.ImageURL, 600, 14)
 		})
@@ -298,7 +339,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, sortKey string, 
 			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
-			ui.Row(c).AlignSelf(ui.Stretch).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 				a.playButtons(c, tracks)
 				if a.savable(pl) {
 					icon, label := iconPlus, TC("Save", "library")
@@ -313,16 +354,12 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, sortKey string, 
 					more := iconButton(c.Key("more"), iconMore, 18, p.muted, T("More"))
 					more.Menu(func(m *ui.Menu) { a.playlistMenu(m, mine) })
 				}
-				ui.Box(c).Grow(1)
-				if len(tracks) > 0 || a.sortOf(sortKey) != (trackSort{}) {
-					a.sortButton(c, sortKey, tracks, nil)
-				}
 			})
 		})
 	})
 }
 
-func (a *app) trackTableHeader(c *ui.Context, key string, onChange func()) {
+func (a *app) trackTableHeader(c *ui.Context, key string, tracks []music.Track, onChange func()) {
 	p := a.pal
 	w, _ := c.Size()
 	wide := w-sidebarWidth > 820
@@ -394,7 +431,7 @@ func (a *app) trackTableHeader(c *ui.Context, key string, onChange func()) {
 					}
 				}
 			}
-			ui.Box(c).Width(32)
+			a.tableSortMenuButton(c, key, tracks, onChange)
 			if colBtn("col-duration", colText(T("Duration"), sortDuration), Tf("Sort by %s", T("Duration")), cur.Field == sortDuration, ui.End).Width(56).Clicked() {
 				a.chooseSortField(key, sortDuration)
 				if onChange != nil {
@@ -406,20 +443,29 @@ func (a *app) trackTableHeader(c *ui.Context, key string, onChange func()) {
 	})
 }
 
-func (a *app) sortButton(c *ui.Context, key string, tracks []music.Track, onChange func()) {
+func (a *app) tableSortMenuButton(c *ui.Context, key string, tracks []music.Track, onChange func()) {
 	p := a.pal
 	cur := a.sortOf(key)
 	active := cur != (trackSort{})
-	bg, fg := p.hover.Over(p.bg), p.text
-	if active {
-		bg, fg = p.accent.Alpha(0.14), p.accent
-	}
 	label := sortButtonLabel(cur)
 	accLabel := T("Sort")
 	if active {
 		accLabel = Tf("Sort: %s", label)
 	}
-	b := pillButton(c.Key("sort"), iconUpDown, label, bg, fg).Label(accLabel)
+	b := ui.ButtonBase(c.Key("sort")).Width(32).Height(26).Radius(6).Center().FocusRing(false).Label(accLabel).Tooltip(accLabel)
+	bg := ui.Transparent
+	fg := p.faint
+	if b.Hovered() {
+		bg = p.hover
+		fg = p.text
+	}
+	if active {
+		fg = p.accent
+	}
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})).TextColor(fg)
+	b.Children(func() {
+		ui.Icon(c, iconUpDown).Size(13, 13)
+	})
 	b.Menu(func(m *ui.Menu) {
 		hasAdded := tracksHaveAdded(tracks)
 		hasRel := tracksHaveReleased(tracks)
@@ -497,13 +543,9 @@ func (a *app) likedPage(c *ui.Context) {
 				if lib.likedPaged.loaded {
 					ui.Text(c, i18n.Songs(len(tracks))).FontSize(13).TextColor(p.muted)
 				}
-				if len(tracks) > 0 || a.sortOf(sortKey) != (trackSort{}) {
-					ui.Row(c).AlignSelf(ui.Stretch).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-						if len(tracks) > 0 {
-							a.playButtons(c, tracks)
-						}
-						ui.Box(c).Grow(1)
-						a.sortButton(c, sortKey, tracks, func() { a.loadLikedForSort(lib) })
+				if len(tracks) > 0 {
+					ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+						a.playButtons(c, tracks)
 					})
 				}
 			})
@@ -519,8 +561,8 @@ func (a *app) likedPage(c *ui.Context) {
 	}
 	a.trackRows(c, tracks, true, func(c *ui.Context) {
 		header(c)
-		if len(tracks) > 0 {
-			a.trackTableHeader(c, sortKey, func() { a.loadLikedForSort(lib) })
+		if len(tracks) > 0 || a.sortOf(sortKey) != (trackSort{}) {
+			a.trackTableHeader(c, sortKey, tracks, func() { a.loadLikedForSort(lib) })
 		}
 	}, func(c *ui.Context) {
 		a.pageFoot(c, &lib.likedPaged, func() { a.loadLikedPage(lib) })

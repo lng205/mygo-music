@@ -134,6 +134,9 @@ func (a *app) show(r route) {
 		lib = a.library
 	}
 	a.activate(lib)
+	if a.route != r {
+		a.plTab = 0
+	}
 	a.route = r
 	a.sortGen++
 	if r.page == pageSearch {

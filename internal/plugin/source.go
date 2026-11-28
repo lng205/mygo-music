@@ -264,6 +264,26 @@ func (p *Plugin) PostComment(trackID, text string) (*music.Comment, error) {
 	return &cm, nil
 }
 
+func (p *Plugin) PlaylistComments(id string, offset int) (*music.CommentPage, error) {
+	var page music.CommentPage
+	if err := p.call("playlistComments", map[string]any{"id": id, "offset": offset}, &page); err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
+func (p *Plugin) LikePlaylistComment(id, commentID string, on bool) error {
+	return p.call("likePlaylistComment", map[string]any{"id": id, "commentId": commentID, "on": on}, nil)
+}
+
+func (p *Plugin) PostPlaylistComment(id, text string) (*music.Comment, error) {
+	var cm music.Comment
+	if err := p.call("postPlaylistComment", map[string]string{"id": id, "text": text}, &cm); err != nil {
+		return nil, err
+	}
+	return &cm, nil
+}
+
 // Played tells the plugin a track plays, if it has "played": for its recent
 // list, or whatever else it wants to know that for.
 func (p *Plugin) Played(t music.Track) {

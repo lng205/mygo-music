@@ -66,16 +66,17 @@ func (t *Track) ArtistNames() string {
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
 
 type Playlist struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	ImageURL    string  `json:"imageUrl,omitempty"`
-	Description string  `json:"description,omitempty"`
-	Owner       string  `json:"owner,omitempty"`
-	TrackCount  int     `json:"trackCount,omitempty"`
-	Mine        bool    `json:"mine,omitempty"`  // the listener's own
-	Saved       bool    `json:"saved,omitempty"` // saved from someone else
-	Fixed       bool    `json:"fixed,omitempty"` // the listener's, but kept by the source: liked songs, say
-	Tracks      []Track `json:"tracks,omitempty"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	ImageURL     string  `json:"imageUrl,omitempty"`
+	Description  string  `json:"description,omitempty"`
+	Owner        string  `json:"owner,omitempty"`
+	TrackCount   int     `json:"trackCount,omitempty"`
+	CommentCount int     `json:"commentCount,omitempty"`
+	Mine         bool    `json:"mine,omitempty"`  // the listener's own
+	Saved        bool    `json:"saved,omitempty"` // saved from someone else
+	Fixed        bool    `json:"fixed,omitempty"` // the listener's, but kept by the source: liked songs, say
+	Tracks       []Track `json:"tracks,omitempty"`
 }
 
 // ArtistPage is what an artist's page shows.
@@ -485,4 +486,11 @@ type Source interface {
 	RemoteState() (*RemoteState, error)
 	RemoteDevices() ([]Device, error)
 	RemoteUse(deviceID string) error
+}
+
+// PlaylistCommenter is implemented by sources that support playlist comments.
+type PlaylistCommenter interface {
+	PlaylistComments(id string, offset int) (*CommentPage, error)
+	LikePlaylistComment(id, commentID string, on bool) error
+	PostPlaylistComment(id, text string) (*Comment, error)
 }
